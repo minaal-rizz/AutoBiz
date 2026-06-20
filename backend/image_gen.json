@@ -1,0 +1,680 @@
+{
+  "name": "image_gen",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "image-gen",
+        "authentication": "basicAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -1136,
+        96
+      ],
+      "id": "7028bd4c-3071-48e2-9d57-77a66d5865e8",
+      "name": "Webhook",
+      "webhookId": "c987773c-ec25-4e33-9bff-594bccf6e228"
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Prepare Images for Gemini').first().json;\n\nconst parts = $json.candidates?.[0]?.content?.parts || [];\n\nconst imagePart = parts.find(part => part.inlineData?.data);\n\nif (!imagePart) {\n  throw new Error(\"No edited image returned by Gemini.\");\n}\n\nconst base64Image = imagePart.inlineData.data;\nconst mimeType = imagePart.inlineData.mimeType || \"image/png\";\n\nconst fileName = `${original.output_name || 'combined_image'}.png`;\n\nreturn [\n  {\n    json: {\n      operation: original.operation,\n      user_id: original.user_id,\n      fileName,\n      mimeType,\n      folder_id: original.folder_id,\n      edit_prompt: original.edit_prompt\n    },\n    binary: {\n      data: {\n        data: base64Image,\n        mimeType,\n        fileName\n      }\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        256
+      ],
+      "id": "77dcf3fa-7663-459e-bf90-723309b354ca",
+      "name": "code(extract+decode img)"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"operation\": \"={{ $json.body.operation }}\",\n  \"user_id\": \"={{ $json.body.user_id }}\",\n  \"raw_prompt\": \"={{ $json.body.prompt }}\",\n  \"combine_prompt\": \"={{ $json.body.prompt }}\",\n  \"style\": \"={{ $json.body.style || 'professional, high-quality' }}\",\n  \"output_name\": \"={{ $json.body.output_name || 'autobiz_image_' + $now.toFormat('yyyyLLdd_HHmmss') }}\",\n  \"folder_id\": \"={{ $json.body.folder_id }}\",\n  \"image_1_file_id\": \"={{ $json.body.image_1_file_id }}\",\n  \"image_2_file_id\": \"={{ $json.body.image_2_file_id }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -912,
+        96
+      ],
+      "id": "548e98e1-c00e-4d53-8e9e-47d5d123aef0",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=User prompt: {{ $json.raw_prompt }}\nStyle: {{ $json.style }}\nOutput name: {{ $json.output_name }}",
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "You are an expert creative director for AutoBiz image generation.\n\nYour job:\n1. Take the user's raw prompt.\n2. Improve it for AI image generation.\n3. Keep the final prompt clear, visual, and production-ready.\n4. Do not create unsafe, copyrighted, or misleading content.\n5. Return only valid JSON.\n\nReturn JSON with:\n{\n  \"final_prompt\": \"...\",\n  \"negative_prompt\": \"...\",\n  \"image_size\": \"1024x1024\",\n  \"file_name\": \"...\"\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -688,
+        96
+      ],
+      "id": "0bc50146-b136-4c8f-baed-902a925cc781",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -688,
+        320
+      ],
+      "id": "8cc63371-ca7b-45b5-9bed-f98605b69d7e",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "v7HYv2Snb1YoSQs5",
+          "name": "OpenAI account 2"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        -560,
+        320
+      ],
+      "id": "6ee955f8-28ce-4ae3-9a6f-ccbd3fef28e9",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "=operation",
+                    "rightValue": "create_image",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "93fdf6cb-5c32-45c5-a251-d1b5d8fe7871"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "9857ce40-e0f1-4c02-ae22-fdf68a84e340",
+                    "leftValue": "=operation",
+                    "rightValue": "combine_image",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -112,
+        96
+      ],
+      "id": "46943410-035b-4b4a-875a-d0f2c8cce298",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash-image",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash-image (Nano Banana)"
+        },
+        "prompt": "=\n{{ $json.final_prompt }}\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        176,
+        -96
+      ],
+      "id": "d1e29f75-4dfc-48de-a2a2-a7bd3f37ec29",
+      "name": "Generate an image"
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Parse AI Agent Output').first().json;\n\nconst parts = $json.candidates?.[0]?.content?.parts || [];\n\nconst imagePart = parts.find(part => part.inlineData?.data);\n\nif (!imagePart) {\n  throw new Error(\"No image returned by Gemini.\");\n}\n\nconst base64Image = imagePart.inlineData.data;\nconst mimeType = imagePart.inlineData.mimeType || \"image/png\";\n\nconst fileName = `${original.file_name || original.output_name || 'autobiz_image'}.png`;\n\nreturn [\n  {\n    json: {\n      operation: original.operation,\n      user_id: original.user_id,\n      fileName,\n      mimeType,\n      folder_id: original.folder_id,\n      original_prompt: original.raw_prompt,\n      final_prompt: original.final_prompt\n    },\n    binary: {\n      data: {\n        data: base64Image,\n        mimeType,\n        fileName\n      }\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        -96
+      ],
+      "id": "fe588af1-4388-4d92-a0d4-be75b6541a2b",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "name": "={{  $json/fileName }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1X0jJXgyMdCRhiBygQ55BwHCnNlBWQgrn",
+          "mode": "list",
+          "cachedResultName": "n8n_img_test",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1X0jJXgyMdCRhiBygQ55BwHCnNlBWQgrn"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        688,
+        -96
+      ],
+      "id": "ae4d77b0-314e-4aba-9c82-104db4f8efcb",
+      "name": "Upload file1"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": true,\n  \"operation\": \"={{ $json.operation }}\",\n  \"file_name\": \"={{ $json.name }}\",\n  \"file_id\": \"={{ $json.id }}\",\n  \"drive_url\": \"={{ $json.webViewLink }}\",\n  \"preview_url\": \"=https://drive.google.com/uc?export=view&id={{ $json.id }}\",\n  \"user_message\": \"={{ '✅ Image saved to Drive! Click to preview: https://drive.google.com/uc?export=view&id=' + $json.id }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        912,
+        -96
+      ],
+      "id": "dc567180-3b32-448f-91f8-1ab3b0765d1c",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.image_2_file_id}}",
+          "mode": "id"
+        },
+        "options": {
+          "binaryPropertyName": "image_2"
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        464,
+        160
+      ],
+      "id": "5a311956-0451-458c-a283-8069ce6eff2d",
+      "name": "Download file"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.image_1_file_id }}",
+          "mode": "id"
+        },
+        "options": {
+          "binaryPropertyName": "image_1"
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        464,
+        352
+      ],
+      "id": "fb30ffbb-f339-4272-a6f7-9e76442c0742",
+      "name": "Download file1"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        688,
+        256
+      ],
+      "id": "2cb86105-025e-42ae-ae38-d2b97be69e1a",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Combine instruction: {{ $json.combine_prompt }}\nOutput name: {{ $json.output_name }}",
+        "options": {
+          "systemMessage": "You are an expert AI image editor.\n\nThe user provides two images and a desired output.\nCreate a precise image-editing prompt that tells the image model how to combine both images.\n\nRules:\n- Preserve important visual identity from both images.\n- Make the final image look natural and professional.\n- Return only valid JSON.\n\nReturn:\n{\n  \"edit_prompt\": \"...\",\n  \"file_name\": \"...\",\n  \"image_size\": \"1024x1024\"\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        112,
+        256
+      ],
+      "id": "2557ff89-1d62-4108-adb1-9f915d2afc7b",
+      "name": "AI Agent1"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        128,
+        480
+      ],
+      "id": "924f28ec-a1fa-4242-9ed5-6dbf0b0ccf2e",
+      "name": "Google Gemini Chat Model"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        256,
+        480
+      ],
+      "id": "1be408c4-1062-4423-93e7-26a2766c9f93",
+      "name": "Simple Memory1"
+    },
+    {
+      "parameters": {
+        "name": "={{ $json.fileName }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "={{ $json.folder_id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1584,
+        256
+      ],
+      "id": "bd313449-4fe7-43fa-8131-3fa3546734e4",
+      "name": "Upload file2"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": true,\n  \"operation\": \"={{ $json.operation }}\",\n  \"file_name\": \"={{ $json.name }}\",\n  \"file_id\": \"={{ $json.id }}\",\n  \"drive_url\": \"={{ $json.webViewLink }}\",\n  \"preview_url\": \"=https://drive.google.com/uc?export=view&id={{ $json.id }}\",\n  \"user_message\": \"={{ '✅ Image saved to Drive! Click to preview: https://drive.google.com/uc?export=view&id=' + $json.id }}\"\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1808,
+        256
+      ],
+      "id": "1d80f7c0-87b7-46c9-a4ad-b6ba67621464",
+      "name": "Respond to Webhook2"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "edit",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash-image",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash-image (Nano Banana)"
+        },
+        "prompt": "={\n  \"prompt\": \"{{ $json.edit_prompt }}\",\n  \"images\": [\n    \"image_1\",\n    \"image_2\"\n  ]\n}",
+        "images": {
+          "values": [
+            {}
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        1136,
+        256
+      ],
+      "id": "857f2908-82e2-49de-962d-d0b6eab33f9d",
+      "name": "Edit an image"
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Edit Fields').first().json;\n\nlet aiOutput =\n  $json.output ||\n  $json.text ||\n  $json.response ||\n  $json.final ||\n  $json;\n\nif (typeof aiOutput === 'object' && aiOutput.final_prompt) {\n  return [\n    {\n      json: {\n        ...original,\n        ...aiOutput\n      }\n    }\n  ];\n}\n\nif (typeof aiOutput === 'object' && aiOutput.output) {\n  aiOutput = aiOutput.output;\n}\n\nlet parsed;\n\ntry {\n  parsed = typeof aiOutput === 'string' ? JSON.parse(aiOutput) : aiOutput;\n} catch (error) {\n  parsed = {\n    final_prompt: original.raw_prompt,\n    negative_prompt: \"\",\n    image_size: \"1024x1024\",\n    file_name: original.output_name\n  };\n}\n\nreturn [\n  {\n    json: {\n      ...original,\n      ...parsed\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -336,
+        96
+      ],
+      "id": "25be86c0-77d0-41ff-ad7f-c0e0143ef960",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\nconst original = $('Parse AI Agent Output').first().json;\n\nconst image1 = item.binary.image_1;\nconst image2 = item.binary.image_2;\n\nif (!image1 || !image2) {\n  throw new Error(\"Both image_1 and image_2 binary files are required.\");\n}\n\nlet agentOutput = $('AI Agent1').first().json.output || $('AI Agent1').first().json.text || $('AI Agent1').first().json;\n\nlet parsedAgent;\n\ntry {\n  parsedAgent = typeof agentOutput === 'string' ? JSON.parse(agentOutput) : agentOutput;\n} catch (error) {\n  parsedAgent = {\n    edit_prompt: original.combine_prompt || original.raw_prompt,\n    file_name: original.output_name,\n    image_size: \"1024x1024\"\n  };\n}\n\nreturn [\n  {\n    json: {\n      operation: original.operation,\n      user_id: original.user_id,\n      output_name: parsedAgent.file_name || original.output_name,\n      folder_id: original.folder_id,\n      edit_prompt: parsedAgent.edit_prompt || original.combine_prompt || original.raw_prompt,\n      image_1_base64: image1.data,\n      image_2_base64: image2.data,\n      image_1_mime: image1.mimeType || \"image/png\",\n      image_2_mime: image2.mimeType || \"image/png\"\n    },\n    binary: {\n      image_1: image1,\n      image_2: image2\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        256
+      ],
+      "id": "79698d28-880d-423d-9102-45a8cfb2a8b1",
+      "name": "code_prepare_img"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "code(extract+decode img)": {
+      "main": [
+        [
+          {
+            "node": "Upload file2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Generate an image",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate an image": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Upload file1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload file1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file1": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "code_prepare_img",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory1": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent1": {
+      "main": [
+        [
+          {
+            "node": "Download file1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload file2": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit an image": {
+      "main": [
+        [
+          {
+            "node": "code(extract+decode img)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "code_prepare_img": {
+      "main": [
+        [
+          {
+            "node": "Edit an image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "17468ea9-58ba-451e-9f9a-259442259933",
+  "meta": {
+    "instanceId": "9e3b9c17b8b8e540786a40018f6d5beb7250e6e41914b524dac7dd41592db96e"
+  },
+  "id": "NRPm7Bz7ZeHPxIUu",
+  "tags": []
+}

@@ -1,0 +1,530 @@
+{
+  "name": "Emaili",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 2,
+        "filters": {
+          "includeSpamTrash": false,
+          "readStatus": "unread"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -992,
+        224
+      ],
+      "id": "8a5d8847-5607-4e7a-b927-91021e57094d",
+      "name": "Get Unread Emails1",
+      "webhookId": "c7e68e2d-72e1-43e0-9014-d8d874e95534",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "crw2eBb95ZitFreb",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const emails = $input.all();\n\nconst formatted = emails.map(item => {\n  const msg = item.json;\n\n  const labels = msg.labels || msg.labelIds || [];\n\n  const category =\n    labels.find(label =>\n      label.id?.startsWith(\"CATEGORY_\") ||\n      label.name?.startsWith(\"CATEGORY_\") ||\n      String(label).startsWith(\"CATEGORY_\")\n    )?.id ||\n    labels.find(label =>\n      label.id?.startsWith(\"CATEGORY_\") ||\n      label.name?.startsWith(\"CATEGORY_\")\n    )?.name ||\n    \"\";\n\n  const fromRaw = msg.From || msg.from || \"\";\n\n  const match = fromRaw.match(/^(.*?)\\s*<(.+?)>$/);\n\n  const senderName = match ? match[1].trim() : fromRaw;\n  const senderEmail = match ? match[2].trim() : fromRaw;\n\n  return {\n    id: msg.id || msg.messageId || \"\",\n    thread_id: msg.threadId || msg.thread_id || \"\",\n\n    from: fromRaw,\n    sender_name: senderName,\n    sender_email: senderEmail,\n\n    to: msg.To || msg.to || \"\",\n    subject: msg.Subject || msg.subject || \"\",\n    snippet: msg.snippet || \"\",\n\n    body:\n      msg.textPlain ||\n      msg.text ||\n      msg.body ||\n      msg.snippet ||\n      \"\",\n\n    category: category\n  };\n});\n\nreturn [\n  {\n    json: {\n      status: \"success\",\n      emails: formatted\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -768,
+        224
+      ],
+      "id": "7ca9fa42-2638-456d-b935-a8fde780031d",
+      "name": "Clean Emails1"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -544,
+        224
+      ],
+      "id": "0092b125-385c-4eca-971e-8da8f3fc85a0",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body || $json;\n\nfunction extractEmail(value = \"\") {\n  const text = String(value || \"\");\n  const match = text.match(/<([^>]+)>/);\n  return match ? match[1].trim() : text.trim();\n}\n\nfunction extractName(value = \"\") {\n  return String(value || \"\").replace(/<.*>/, \"\").trim();\n}\n\nconst rawRecipient =\n  body.to ||\n  body.sender_email ||\n  body.sender ||\n  body.from ||\n  \"\";\n\nconst senderEmail = body.sender_email || extractEmail(rawRecipient);\nconst senderName = body.sender_name || extractName(rawRecipient) || senderEmail;\n\nconst originalSubject =\n  body.original_subject ||\n  body.subject ||\n  \"No subject\";\n\nconst replySubject = originalSubject.toLowerCase().startsWith(\"re:\")\n  ? originalSubject\n  : `Re: ${originalSubject}`;\n\nreturn [\n  {\n    json: {\n      user_id: body.user_id || \"unknown\",\n\n      // Gmail original email context\n      original_message_id:\n        body.reply_to_id ||\n        body.original_message_id ||\n        body.id ||\n        \"\",\n\n      thread_id:\n        body.thread_id ||\n        body.threadId ||\n        \"\",\n\n      // Recipient / sender info\n      sender_email: senderEmail,\n      sender_name: senderName,\n      reply_to: senderEmail,\n\n      // Original email info\n      original_from: body.from || `${senderName} <${senderEmail}>`,\n      original_to: body.to_email || body.my_email || \"\",\n      original_subject: originalSubject,\n      reply_subject: replySubject,\n      original_snippet: body.original_snippet || body.snippet || \"\",\n      original_body: body.original_body || body.body || body.snippet || \"\",\n\n      // User instruction\n      body_hint:\n        body.body_hint ||\n        body.instruction ||\n        body.user_instruction ||\n        \"Create a professional reply.\",\n\n      category: body.category || \"\",\n      action: body.action || \"draft\"\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -992,
+        560
+      ],
+      "id": "e3bc0ce0-09ba-43a5-802a-438850550462",
+      "name": "Normalize Assistant Input"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "email-write",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -1216,
+        560
+      ],
+      "id": "5d7dcbfd-eeea-4bb0-9c00-2702636e77aa",
+      "name": "Write",
+      "webhookId": "6b1485c1-02fe-42c2-8a88-62da317d5bff"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "email-read",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -1216,
+        224
+      ],
+      "id": "a791f3b9-7a90-44cf-b3b5-9dcc485a7990",
+      "name": "Read",
+      "webhookId": "2db2017f-7e61-45f6-aec8-0db6c1a15bcf"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 5,
+        "filters": {
+          "q": "in:sent"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -320,
+        656
+      ],
+      "id": "b6871ebf-d79c-4926-b138-d8d8ed97d2af",
+      "name": "Get Recent Sent Emails",
+      "webhookId": "1665208d-7251-41fb-9ad9-f06b97a73fc7",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "crw2eBb95ZitFreb",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const sentEmails = $input.all();\n\nconst styleContext = sentEmails.slice(0, 5).map((item, index) => {\n  const email = item.json;\n\n  return `\nRecent Sent Email ${index + 1}\nTo: ${email.To || email.to || \"\"}\nSubject: ${email.Subject || email.subject || \"\"}\nBody/Snippet:\n${email.textPlain || email.text || email.body || email.snippet || \"\"}\n`;\n}).join(\"\\n---\\n\");\n\nreturn [\n  {\n    json: {\n      ...$('Normalize Assistant Input').first().json,\n      style_source: \"recent_sent_history\",\n      style_context: styleContext || \"No previous sent emails found.\"\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -96,
+        656
+      ],
+      "id": "af0eaf99-77b4-480c-babe-d5f994698a19",
+      "name": "Prepare Recent Sent Style Context"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        128,
+        560
+      ],
+      "id": "0fb00907-8091-4d7e-af07-be114a3fc877",
+      "name": "Merge Style Context"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $json;\n\nconst prompt = `\nYou are a professional email drafting assistant.\n\nYour task:\nCreate a reply draft for the original email.\n\nOriginal email:\nFrom: ${data.sender_name} <${data.sender_email}>\nSubject: ${data.original_subject}\nContent:\n${data.original_body || data.original_snippet || \"No email body provided.\"}\n\nUser instruction:\n${data.body_hint}\n\nWriting style source:\n${data.style_source}\n\nWriting style examples:\n${data.style_context}\n\nRules:\n- Match the user's writing style from the examples.\n- Keep the reply professional, clear, and natural.\n- Do not sound robotic.\n- Do not mention AI, automation, or that you analyzed previous emails.\n- Do not include the subject line.\n- Only return the email body.\n- If the user wants to reject or decline something, be polite, firm, and concise.\n- Use a suitable greeting and closing.\n- Do not invent facts.\n- Do not include placeholders like [Your Name] unless required.\n`;\n\nreturn [\n  {\n    json: {\n      ...data,\n      ai_prompt: prompt\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        352,
+        560
+      ],
+      "id": "f1406795-5784-4c85-8feb-bcb4039e40b6",
+      "name": "Build AI Prompt"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.ai_prompt }}",
+        "options": {
+          "systemMessage": "You are a professional email drafting assistant.\n\nCreate only the email body.\n\nRules:\n- Match the user's writing style from the examples.\n- Keep the reply professional, clear, and natural.\n- Do not sound robotic.\n- Do not mention AI, automation, or previous email analysis.\n- Do not include the subject line.\n- If declining/rejecting, be polite, firm, and concise.\n- Use a suitable greeting and closing.\n- Do not invent facts.\n- Return only the draft body, no markdown, no JSON."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        576,
+        560
+      ],
+      "id": "13452a5f-a20b-43b1-99a7-d68ab18bc221",
+      "name": "AI Agent - Create Draft"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {
+          "maxTokens": 500,
+          "temperature": 0.4
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        656,
+        784
+      ],
+      "id": "3480c9bf-9e8e-448c-a0fd-22303539d451",
+      "name": "OpenAI Chat Model2",
+      "credentials": {
+        "openAiApi": {
+          "id": "v7HYv2Snb1YoSQs5",
+          "name": "OpenAI account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 5,
+        "filters": {
+          "q": "=to:{{$json.sender_email}} in:sent"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -768,
+        560
+      ],
+      "id": "a67e482f-ad97-47b3-95ce-4414b42a45cd",
+      "name": "Get Sent Replies To Sender",
+      "webhookId": "0a4952b1-99e2-4eaf-8b30-93c114af6a82",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "crw2eBb95ZitFreb",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "87d5cc8f-173c-40fa-b95f-61c4b317170b",
+              "leftValue": "={{$items(\"Get Sent Replies To Sender\").length}}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -544,
+        560
+      ],
+      "id": "f941ee74-02f5-4226-877c-debb63897d5b",
+      "name": "Sender Replies Exist?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const sentReplies = $input.all();\n\nconst styleContext = sentReplies.slice(0, 5).map((item, index) => {\n  const email = item.json;\n\n  return `\nPrevious Reply ${index + 1}\nTo: ${email.To || email.to || \"\"}\nSubject: ${email.Subject || email.subject || \"\"}\nBody/Snippet:\n${email.textPlain || email.text || email.body || email.snippet || \"\"}\n`;\n}).join(\"\\n---\\n\");\n\nreturn [\n  {\n    json: {\n      ...$('Normalize Assistant Input').first().json,\n      style_source: \"sender_history\",\n      style_context: styleContext || \"No previous sender replies found.\"\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -96,
+        464
+      ],
+      "id": "0419e427-bd69-4849-99a6-7d1b28cb29e5",
+      "name": "Prepare Sender Style Context"
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Build AI Prompt').first().json;\nconst aiOutput = $input.first().json;\n\nlet draftBody =\n  aiOutput.output ||\n  aiOutput.text ||\n  aiOutput.response ||\n  aiOutput.answer ||\n  aiOutput.result ||\n  aiOutput.message ||\n  aiOutput.content ||\n  aiOutput.data ||\n  \"\";\n\nif (typeof draftBody === \"object\" && draftBody !== null) {\n  draftBody =\n    draftBody.output ||\n    draftBody.text ||\n    draftBody.response ||\n    draftBody.answer ||\n    draftBody.content ||\n    JSON.stringify(draftBody);\n}\n\nlet confidence = aiOutput.confidence || \"medium\";\n\ntry {\n  if (typeof draftBody === \"string\" && draftBody.trim().startsWith(\"{\")) {\n    const parsed = JSON.parse(draftBody);\n    draftBody =\n      parsed.draft_body ||\n      parsed.reply ||\n      parsed.message ||\n      parsed.body ||\n      parsed.output ||\n      \"\";\n    confidence = parsed.confidence || confidence;\n  }\n} catch (error) {}\n\ndraftBody = String(draftBody || \"\")\n  .replace(/^```(?:json|text)?/i, \"\")\n  .replace(/```$/i, \"\")\n  .trim();\n\nreturn [\n  {\n    json: {\n      user_id: original.user_id,\n\n      original_message_id: original.original_message_id || \"\",\n      thread_id: original.thread_id || \"\",\n\n      reply_to: original.reply_to,\n      reply_subject: original.reply_subject,\n      draft_body: draftBody,\n\n      sender_email: original.sender_email,\n      sender_name: original.sender_name,\n\n      original_subject: original.original_subject,\n      original_snippet: original.original_snippet,\n\n      style_source: original.style_source || \"no_history\",\n      confidence\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        928,
+        560
+      ],
+      "id": "6786a651-2c8a-48d0-a0d0-53a670dddffc",
+      "name": "Normalize Draft Data"
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{$json.reply_subject}}",
+        "message": "={{$json.draft_body}}",
+        "options": {
+          "sendTo": "={{$json.reply_to}}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1152,
+        560
+      ],
+      "id": "e4529c03-6f1a-4aa5-a04e-710aa36c9d1f",
+      "name": "Create a draft",
+      "webhookId": "0369d7b5-c560-4ed0-b851-fbdfcc2f6f78",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "crw2eBb95ZitFreb",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"status\": \"success\",\n  \"action\": \"draft\",\n  \"to\": \"={{$('Normalize Draft Data').first().json.reply_to}}\",\n  \"subject\": \"={{$('Normalize Draft Data').first().json.reply_subject}}\",\n  \"body\": \"={{$('Normalize Draft Data').first().json.draft_body}}\",\n  \"style_source\": \"={{$('Normalize Draft Data').first().json.style_source}}\",\n  \"confidence\": \"={{$('Normalize Draft Data').first().json.confidence}}\",\n  \"message\": \"Draft created successfully.\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1376,
+        560
+      ],
+      "id": "e352dc39-7ee5-4e4f-a95c-767180ef277b",
+      "name": "Respond to Webhook1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Get Unread Emails1": {
+      "main": [
+        [
+          {
+            "node": "Clean Emails1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Emails1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Assistant Input": {
+      "main": [
+        [
+          {
+            "node": "Get Sent Replies To Sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write": {
+      "main": [
+        [
+          {
+            "node": "Normalize Assistant Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read": {
+      "main": [
+        [
+          {
+            "node": "Get Unread Emails1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Recent Sent Emails": {
+      "main": [
+        [
+          {
+            "node": "Prepare Recent Sent Style Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Recent Sent Style Context": {
+      "main": [
+        [
+          {
+            "node": "Merge Style Context",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Style Context": {
+      "main": [
+        [
+          {
+            "node": "Build AI Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build AI Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI Agent - Create Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent - Create Draft",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent - Create Draft": {
+      "main": [
+        [
+          {
+            "node": "Normalize Draft Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sent Replies To Sender": {
+      "main": [
+        [
+          {
+            "node": "Sender Replies Exist?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sender Replies Exist?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Sender Style Context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Recent Sent Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Sender Style Context": {
+      "main": [
+        [
+          {
+            "node": "Merge Style Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Draft Data": {
+      "main": [
+        [
+          {
+            "node": "Create a draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a draft": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "b6fb5371-1ffb-461b-9274-b7570668aabd",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "9e3b9c17b8b8e540786a40018f6d5beb7250e6e41914b524dac7dd41592db96e"
+  },
+  "id": "Tac1mIxtTnivwEPN",
+  "tags": []
+}
